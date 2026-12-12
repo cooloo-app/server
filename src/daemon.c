@@ -145,6 +145,7 @@ static void conn_close(struct conn *c)
     if (c->used) {
         close(c->p.fd);
         proto_cleanup(&c->p);
+        free(c->p.out);
         memset(c, 0, sizeof *c);    /* also wipes key material */
     }
 }
@@ -185,6 +186,8 @@ static void conn_accept(int listen_fd)
             continue;
         }
         memset(&g_conns[i], 0, sizeof g_conns[i]);
+        g_conns[i].p.out = malloc(CONN_OUT_CAP);
+        if (!g_conns[i].p.out) { close(fd); continue; }
         g_conns[i].used = 1;
         g_conns[i].p.fd = fd;
         g_conns[i].p.last_active = time(NULL);

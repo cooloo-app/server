@@ -48,20 +48,18 @@ void proto_lookup_nick(const char *id, char out[COOLOO_MAX_NICK + 1])
 static int emit(void *ctx, off_t end, const char *json, size_t len)
 {
     struct pconn *c = ctx;
-    char record[MODEL_JSON_MAX + 100];
+    char record[100];
     int n;
     if (end <= c->xfer.skip_until && c->xfer.active) return 0;
     if (c->out_len + len + 128 > CONN_OUT_CAP - 8192) return 1;
     n = snprintf(record, sizeof record, "MSG %lld %zu\n", (long long)end, len - 1);
-    memcpy(record + n, json, len);
-    {
-        size_t total = (size_t)n + len, sent = 0;
-        while (sent < total) {
-            size_t chunk = total - sent;
-            if (chunk > NOISE_FRAME_MAX_PT) chunk = NOISE_FRAME_MAX_PT;
-            if (proto_out(c, record + sent, chunk)) return -1;
-            sent += chunk;
-        }
+    /* The 8 KiB reserve covers all frame tags and control replies. */
+    if (proto_out(c, record, (size_t)n)) return -1;
+    while (len) {
+        size_t chunk = len > NOISE_FRAME_MAX_PT ? NOISE_FRAME_MAX_PT : len;
+        if (proto_out(c, json, chunk)) return -1;
+        json += chunk;
+        len -= chunk;
     }
     return 0;
 }
@@ -242,11 +240,11 @@ static void exec_line(struct pconn *c, char *line)
         char *length=strchr(rest,' ');
         if(length)*length++=0;
         if (!length || !model_uuid_valid(rest) || number(length, &off) || !off || off > MODEL_CONTENT_MAX) {
-            outf(c, "ERR bad-request SEND length 1..4096\n");
+            outf(c, "ERR bad-request SEND length 1..%d UTF-8 bytes\n", MODEL_CONTENT_MAX);
             /* Unknown/invalid payload length cannot be safely resynchronized. */
             c->close_pending = 1; return;
         }
-        c->sendst.active = 1; c->sendst.len = (size_t)off; c->sendst.got = 0;
+        c->sendst.active = 1; c->sendst.len = (size_t)off;
         strcpy(c->sendst.uuid,rest);
         strcpy(c->sendst.room, v.id); return;
     }
@@ -285,19 +283,18 @@ void proto_on_plain(struct pconn *c, const uint8_t *pt, size_t len)
     memcpy(c->in + c->in_len, pt, len); c->in_len += len;
     for (;;) {
         if (c->sendst.active) {
-            size_t n = c->sendst.len - c->sendst.got;
+            size_t n = c->sendst.len;
             off_t end;long long ts;
-            if (n > c->in_len) n = c->in_len;
-            memcpy(c->sendst.buf + c->sendst.got, c->in, n);
-            c->sendst.got += n; memmove(c->in, c->in + n, c->in_len - n); c->in_len -= n;
-            if (c->sendst.got < c->sendst.len) return;
+            if (c->in_len < n) return;
             c->sendst.active = 0;
             model_authenticate(&db,c->fp);
-            if (model_send_id(&db,c->effective,c->sendst.room,c->sendst.uuid,(char *)c->sendst.buf,c->sendst.len,&end,&ts)) {
+            if (model_send_id(&db,c->effective,c->sendst.room,c->sendst.uuid,(char *)c->in,n,&end,&ts)) {
                 if(errno==EEXIST)outf(c,"ERR id-conflict message ID conflict\n");
                 else if(errno==EALREADY)outf(c,"ERR duplicate-content duplicate or already applied control\n");
                 else error(c);
             } else outf(c,"OK %lld %s %lld\n",(long long)end,c->sendst.uuid,ts);
+            c->in_len -= n;
+            memmove(c->in, c->in + n, c->in_len);
         } else {
             char *nl = memchr(c->in, '\n', c->in_len);
             size_t n;

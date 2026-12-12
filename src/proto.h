@@ -19,11 +19,11 @@
 #include "noise_xx.h"
 #include "model.h"
 
-#define CONN_OUT_CAP     (256 * 1024)  /* encrypted bytes pending write */
+#define CONN_OUT_CAP     (512 * 1024)  /* encrypted bytes pending write */
 #define CONN_OUT_LOWAT   (64 * 1024)   /* resume suspended xfer below this */
-#define CONN_IN_CAP      (64 * 1024)   /* decrypted stream not yet parsed */
+#define CONN_IN_CAP      (MODEL_CONTENT_MAX + NOISE_FRAME_MAX_PT)   /* decrypted stream not yet parsed */
 #define CONN_MAX_FOLLOWS 8             /* handoff §4.2 limit */
-#define SEND_RAW_MAX     (COOLOO_MAX_MSG * 2)  /* v0 raw buffer convention */
+
 
 struct pconn {
     int      fd;
@@ -32,7 +32,7 @@ struct pconn {
     noise_session sess;
 
     /* outbound bytes (raw handshake bytes pre-establishment, then frames) */
-    uint8_t  out[CONN_OUT_CAP];
+    uint8_t *out; /* allocated only for live connections */
     size_t   out_len;
 
     /* inbound decrypted stream awaiting parse */
@@ -67,12 +67,9 @@ struct pconn {
     /* SEND payload reception: header parsed, collecting len raw bytes */
     struct {
         int    active;
-        int    discard;                /* oversize: skip len bytes, already ERR'd */
         char   room[COOLOO_MAX_ROOM + 1];
         size_t len;
-        size_t got;
-        char uuid[33];
-        uint8_t buf[SEND_RAW_MAX];
+        char uuid[33]; /* body accumulates directly in in[] */
     } sendst;
 
     /* Dedicated file transfer snapshots/staging, freed on disconnect. */

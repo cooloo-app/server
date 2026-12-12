@@ -375,7 +375,7 @@ int model_send_id(model *m, const char *actor, const char *address,const char *u
                const char *content, size_t len, off_t *end,long long *stamp)
 {
     model_meta v;
-    char p[1200], text[MODEL_CONTENT_MAX * 6 + 3], json[MODEL_JSON_MAX], tail;
+    char p[1200], *text = NULL, *json = NULL, tail;
     int fd = -1, rc = -1, n, e;
     off_t start;
     long long now = (long long)time(NULL);
@@ -395,6 +395,8 @@ int model_send_id(model *m, const char *actor, const char *address,const char *u
         if(kind<0 || (kind!=1 && room_visible(m,actor,&v)))goto out;
     }
     now=(long long)time(NULL);
+    text = malloc(len * 6 + 3);
+    if (!text) goto out;
     quote(text,content,len);
     n=message_lookup(m,uuid,actor,v.id,text,now,end,stamp);
     if(n<0)goto out;
@@ -427,10 +429,12 @@ int model_send_id(model *m, const char *actor, const char *address,const char *u
     if (start < 0) goto out;
     /* Do not append to crash debris: operator must repair the damaged tail. */
     if (start && (pread(fd, &tail, 1, start - 1) != 1 || tail != '\n')) { errno = EIO; goto out; }
-    quote(text, content, len);
-    n = snprintf(json, sizeof json, "{\"ts\":%lld,\"from\":\"%s\",\"to\":\"%s\",\"content\":%s,\"id\":\"%s\"}\n",
+    size_t capacity = strlen(text) + 512;
+    json = malloc(capacity);
+    if (!json) goto out;
+    n = snprintf(json, capacity, "{\"ts\":%lld,\"from\":\"%s\",\"to\":\"%s\",\"content\":%s,\"id\":\"%s\"}\n",
                  now, actor, v.id, text,uuid);
-    if (n <= 0 || (size_t)n >= sizeof json) { errno = EOVERFLOW; goto out; }
+    if (n <= 0 || (size_t)n >= capacity) { errno = EOVERFLOW; goto out; }
     if (allwrite(fd, json, (size_t)n) || fsync(fd)) {
         e = errno;
         if (ftruncate(fd, start) || fsync(fd)) e = EIO;
@@ -439,6 +443,8 @@ int model_send_id(model *m, const char *actor, const char *address,const char *u
     *end = start + n; *stamp=now; rc = 0;
 out:
     e = errno;
+    free(text);
+    free(json);
     if (fd >= 0) close(fd);
     flock(m->lock_fd, LOCK_UN); errno = e; return rc;
 }

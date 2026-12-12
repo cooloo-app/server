@@ -19,17 +19,20 @@ int model_uuid(char out[33])
 static int message_lookup(model *m,const char *uuid,const char *actor,const char *target,
                           const char *text,long long now,off_t *end,long long *stamp)
 {
-    char root[1200],p[1400],line[MODEL_JSON_MAX],expected[MODEL_JSON_MAX];
+    char root[1200],p[1400],*line,*expected;
+    size_t capacity=strlen(text)+512;
     DIR *d;struct dirent *de;int found=0,duplicate=0,rc=-1;
     snprintf(root,sizeof root,"%s/rooms",m->root);
     d=opendir(root);if(!d)return -1;
-    snprintf(expected,sizeof expected,",\"from\":\"%s\",\"to\":\"%s\",\"content\":%s",actor,target,text);
+    line=malloc(MODEL_JSON_MAX);expected=malloc(capacity);
+    if(!line || !expected)goto done;
+    snprintf(expected,capacity,",\"from\":\"%s\",\"to\":\"%s\",\"content\":%s",actor,target,text);
     while((de=readdir(d))) {
         FILE *f;
         if(!model_id_valid(de->d_name))continue;
         snprintf(p,sizeof p,"%s/%.64s/messages.jsonl",root,de->d_name);
         {int fd=open(p,O_RDONLY|O_NOFOLLOW);if(fd<0){if(errno==ENOENT)continue;goto done;}f=fdopen(fd,"r");if(!f){close(fd);goto done;}}
-        while(fgets(line,sizeof line,f)) {
+        while(fgets(line,MODEL_JSON_MAX,f)) {
             size_t n=strlen(line);char id[33];char *suffix,*body;long long ts;int used=0;
             /* Canonical records only; missing IDs require offline migration. */
             if(n<42 || line[n-1]!='\n' || sscanf(line,"{\"ts\":%lld%n",&ts,&used)!=1 || !used) {fclose(f);errno=EIO;goto done;}
@@ -47,5 +50,5 @@ static int message_lookup(model *m,const char *uuid,const char *actor,const char
         if(ferror(f)){fclose(f);goto done;}fclose(f);
     }
     rc=found?1:duplicate?fail(EALREADY):0;
- done:{int e=errno;closedir(d);errno=e;}return rc;
+ done:{int e=errno;free(line);free(expected);closedir(d);errno=e;}return rc;
 }

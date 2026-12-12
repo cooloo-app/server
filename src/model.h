@@ -9,7 +9,7 @@
 
 #define MODEL_ID_LEN 64
 #define MODEL_NICK_MAX 64       /* UTF-8 bytes */
-#define MODEL_CONTENT_MAX 4096  /* raw UTF-8 bytes */
+#define MODEL_CONTENT_MAX 65536  /* raw UTF-8 bytes */
 #define MODEL_JSON_MAX (MODEL_CONTENT_MAX * 6 + 512)
 
 typedef struct {

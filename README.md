@@ -47,7 +47,9 @@ current test entry point.
 - Files: `rooms/<id>/.meta` and `rooms/<id>/messages.jsonl`. Metadata is atomically
   replaced; message writes use a shared cross-process file lock and fsync.
 - Canonical JSONL fields, in order: `ts`, `from`, `to`, `content`, `id`. Timestamp is server-assigned;
-  sender is authenticated. Content is 1–4096 UTF-8 bytes, NUL excluded.
+  sender is authenticated. Content is 1–65536 raw UTF-8 bytes, NUL excluded. Protocol 3 streams a single SEND
+  across 16 KiB frames. Upgrade all readers before writing larger records; older
+  clients cannot consume them and older servers cannot safely resume these journals.
 - Offset is the server JSONL byte boundary. Corrupt/incomplete server tails
   fail closed; they are not silently skipped or overwritten.
 - Stop all writers before copying the root for backup. It contains private keys.

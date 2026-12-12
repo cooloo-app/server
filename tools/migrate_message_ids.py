@@ -80,7 +80,7 @@ def migrate(root, apply=False):
                             raise ValueError('unexpected record fields')
                         if (type(m['ts']) is not int or m['ts'] < 0 or not valid_id(m['from']) or
                                 m['to'] != room.name or not isinstance(m['content'], str) or
-                                '\0' in m['content'] or not 1 <= len(m['content'].encode()) <= 4096):
+                                '\0' in m['content'] or not 1 <= len(m['content'].encode()) <= 65536):
                             raise ValueError('invalid record')
                         if 'id' not in m:
                             m['id'] = uuid.uuid4().hex
