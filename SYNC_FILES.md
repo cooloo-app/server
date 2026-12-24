@@ -90,7 +90,7 @@ cache on epoch change, and bind local JSON v2 to the epoch:
 {"version":2,"generation":"<64 hex>","read_offset":123}
 ```
 
-Shared state lives at `self/read/<generation>/read-state.json`. Namespacing keeps
+Shared state lives at path `read/<generation>/read-state.json` under the `self` scope (`FGET/FPUT self read/<generation>/read-state.json`; do not prepend `self/` inside `<path>`). Namespacing keeps
 offline clients from overwriting another epoch's read-state. Only matching epochs
 are merged by client max. First migration binds the existing local watermark;
 a changed epoch resets to zero without treating newly downloaded history as read.
